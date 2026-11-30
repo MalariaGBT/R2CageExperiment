@@ -22,7 +22,8 @@ gfp=Table[1. Total[phentake[[cage,gen,{1,2,5}]]]/tots[[cage,gen]],{cage,ncage},{
 
 (*--------------------------------------------------------------------------------------------*)
 (*Function to compute sum of squares distance from simulated to experimental data*)
-Dis[SimData_,CageData_]:=Sum[(SimData[[cage,gen,phen]]-CageData[[cage,gen,phen]])^2,{cage,Length[SimData]},{gen,2,Length[SimData[[1]]],1},{phen,7}];
+Dis[SimData_,CageData_,genstop_]:=Sum[(SimData[[cage,gen,phen]]-CageData[[cage,gen,phen]])^2,
+{cage,Length[SimData]},{gen,2,genstop,1},{phen,7}];
 (*--------------------------------------------------------------------------------------------*)
 (*--------------------------data variance metric, used in post-predictive checks--------------*)
 T[da_]:=Block[{timeMean},
@@ -31,22 +32,28 @@ Sum[(da[[cage,time,phen]]-timeMean[[cage,phen]])^2,{time,2,Dimensions[da][[2]],1
 (*--------------------------------------------------------------------------------------------*)
 
 (*---Function that samples the prior, generates simulated data, and computes the distance to the experimental data-------*)
-GenerateParticle[pars_,pupae_,index_]:=Block[{parTemp=pars,cpp,LarvMort,pp,fem,rfp,gfp,Tsim},
+GenerateParticle[pars_,pupae_,index_]:=Block[{parTemp=pars,cpp,LarvMort,pp,fem,rfp,gfp,Tsim,
+pHoming,sdHoming,pR2,sdR2},
+{pHoming,sdHoming,pR2,sdR2}=
+{0.9248334753669087`,0.011489338001625786`,0.9221311475409837`,0.024260420150250032`};
 parTemp[[2]]=.5Random[];
+parTemp[[5]]=Min[1,Random[NormalDistribution[pHoming,sdHoming]]];
+parTemp[[6]]=Min[1,Random[NormalDistribution[pR2,sdR2]]];
 LarvMort=0.5Random[];
 Export["./Par"<>ToString[index]<>".csv",parTemp,"CSV","TextDelimiters"->""];
 cpp=Partition[Import["!./CageSimulation<Par"<>ToString[index]<>".csv","Table"],pars[[9]]+1];
 
 {pp,fem,rfp,gfp}=phenotype[cpp,200,LarvMort];
 Tsim=T[pp];
-{parTemp[[2]],LarvMort,Dis[pp,pupae],Tsim}];
+{parTemp[[2]],parTemp[[5]],parTemp[[6]],LarvMort,Table[Dis[pp,pupae,genstop],{genstop,1,pars[[9]]+1,1}],Tsim}];
 (*--------------------------------------------------------------------------------------------*)
 (*--Function that generates plots of simulations Vs data, by taking 'NumDraws' samples from the Posterior distributin 'post'-----*)
 GenerateDataPlot[pars_,post_,NumDraws_,index_,th_]:=Block[{parSamp=pars,mu,cpp,pp,fem,rfp,gfp,femAll={},rfpAll={},gfpAll={},
 plots,femplotsAll,rfpplotsAll,gfpplotsAll},
 	
 Do[
-{parSamp[[2]],mu}=RandomSample[post[[All,{1,2}]],1][[1]];
+{parSamp[[2]],parSamp[[5]],parSamp[[6]],mu}=RandomSample[post[[All,{1,2,3,4}]],1][[1]];
+
 Export["./Par"<>ToString[index]<>".csv",parSamp,"CSV","TextDelimiters"->""];
 cpp=Partition[Import["!./CageSimulation<Par"<>ToString[index]<>".csv","Table"],pars[[9]]+1];
 {pp,fem,rfp,gfp}=phenotype[cpp,200,mu];
@@ -63,3 +70,19 @@ gfpplotsAll=Table[Show[{plots[[3,cage]],gfpplots[[cage]]},PlotRange->{{-.5,8.5},
 AspectRatio->1.5,Frame->True,PlotStyle->Black,Axes->None,FrameLabel->{"Generation",None}],{cage,3}];
 GraphicsGrid[{femplotsAll,rfpplotsAll,gfpplotsAll}]];
 (*--------------------------------------------------------------------------------------------*)
+
+
+
+
+(*--Function that generates plots of simulations Vs data, by taking 'NumDraws' samples from the Posterior distributin 'post'-----*)
+PostPredictive[pars_,post_,NumDraws_,index_]:=Block[{parSamp=pars,mu,cpp,pp,fem,rfp,gfp,femAll={},rfpAll={},gfpAll={},
+plots,femplotsAll,rfpplotsAll,gfpplotsAll},
+TsimAll={};
+	Do[
+	{parSamp[[2]],parSamp[[5]],parSamp[[6]],mu}=RandomSample[post[[All,{1,2,3,4}]],1][[1]];
+	Export["./Par"<>ToString[index]<>".csv",parSamp,"CSV","TextDelimiters"->""];
+	cpp=Partition[Import["!./CageSimulation<Par"<>ToString[index]<>".csv","Table"],pars[[9]]+1];
+	{pp,fem,rfp,gfp}=phenotype[cpp,200,mu];
+	Tsim=T[pp];AppendTo[TsimAll,Tsim],{ii,NumDraws}];
+TsimAll];
+
